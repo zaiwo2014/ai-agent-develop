@@ -1,6 +1,9 @@
 spring:
   application:
     name: spring-ai-alibaba-workflow
+  ai:
+    dashscope:
+      api-key: sk-45f3bdc150af47ffbe3cb2ec416dc093
 
 
 management:
