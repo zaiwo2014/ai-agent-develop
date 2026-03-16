@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 对话</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1.6.1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+
+    <!-- markdown -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <!-- code highlight -->
+    <link rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/styles/github.min.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/highlight.min.js"></script>
+
+    <style>
+
+        /* ==================== Reset ==================== */
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+
+        /* ==================== Layout ==================== */
+
+        .chat-container {
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+
+            width: 95%;
+            max-width: 1200px;
+            height: 95vh;
+
+            background: white;
+            border-radius: 20px;
+
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        /* ==================== Header ==================== */
+
+        .chat-header {
+            padding: 20px;
+            text-align: center;
+            color: white;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+
+        .chat-header h1 {
+            font-size: 24px;
+            font-weight: 500;
+        }
+
+        .connection-status {
+            margin-top: 5px;
+            font-size: 12px;
+        }
+
+        .connected {
+            color: #90EE90;
+        }
+
+        .disconnected {
+            color: #FFB6C1;
+        }
+
+        /* ==================== Message Area ==================== */
+
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 25px;
+            background: #f7f8fc;
+        }
+
+        /* ==================== Message ==================== */
+
+        .message {
+            display: flex;
+            margin-bottom: 18px;
+            animation: fadeIn .25s ease;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(8px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .message.user {
+            justify-content: flex-end;
+        }
+
+        .message.ai {
+            justify-content: flex-start;
+        }
+
+        /* 关键：控制气泡宽度 */
+
+        .message.user > div {
+            max-width: 80%;
+        }
+
+        .message.ai > div {
+            max-width: 70%;
+        }
+
+        /* ==================== Bubble ==================== */
+
+        .message-content {
+
+            width: 100%;
+            padding: 14px 18px;
+
+            line-height: 1.65;
+            font-size: 15px;
+
+            word-break: break-word;
+            white-space: pre-wrap;
+
+            border-radius: 18px;
+        }
+
+        .message.user .message-content {
+
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.ai .message-content {
+
+            background: white;
+            color: #333;
+
+            border-bottom-left-radius: 4px;
+
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+        }
+
+        .message-info {
+            margin-top: 5px;
+            font-size: 11px;
+            color: #999;
+        }
+
+        .message.user .message-info {
+            text-align: right;
+        }
+
+        .message.ai .message-info {
+            text-align: left;
+        }
+
+        /* ==================== Markdown ==================== */
+
+        .message-content pre {
+
+            background: #1e1e1e;
+            color: #fff;
+
+            padding: 14px;
+            border-radius: 10px;
+
+            overflow: auto;
+
+            margin-top: 10px;
+            position: relative;
+        }
+
+        .message-content code {
+            font-family: monospace;
+            font-size: 14px;
+        }
+
+        /* copy button */
+
+        .copy-btn {
+
+            position: absolute;
+            right: 8px;
+            top: 8px;
+
+            background: #444;
+            color: white;
+
+            border: none;
+            border-radius: 6px;
+
+            padding: 4px 8px;
+            font-size: 12px;
+
+            cursor: pointer;
+        }
+
+        /* ==================== Input ==================== */
+
+        .chat-input-container {
+
+            padding: 20px;
+            border-top: 1px solid #eee;
+            background: white;
+        }
+
+        .chat-input-wrapper {
+            display: flex;
+            gap: 10px;
+        }
+
+        .chat-input {
+
+            flex: 1;
+
+            padding: 12px 18px;
+            font-size: 15px;
+
+            border: 2px solid #ddd;
+            border-radius: 25px;
+
+            outline: none;
+        }
+
+        .chat-input:focus {
+            border-color: #667eea;
+        }
+
+        .send-btn {
+
+            padding: 12px 24px;
+
+            border: none;
+            border-radius: 25px;
+
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+
+            cursor: pointer;
+        }
+
+        .send-btn:hover {
+            opacity: .9;
+        }
+
+    </style>
+</head>
+
+<body>
+
+<div class="chat-container">
+
+    <div class="chat-header">
+        <h1>🤖 AI 智能助手</h1>
+        <div id="connectionStatus" class="connection-status disconnected">● 未连接</div>
+    </div>
+
+    <div class="chat-messages" id="chatMessages"></div>
+
+    <div class="chat-input-container">
+
+        <div class="chat-input-wrapper">
+            <input id="messageInput" class="chat-input" placeholder="输入您的问题..." maxlength="500">
+            <button class="send-btn" onclick="sendMessage()">发送</button>
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+
+    /* ================= websocket ================= */
+
+    let stompClient = null
+    let subscription = null
+    let conversationId = null
+    let currentStreamDiv = null
+    let currentText = ''
+    let streaming = false
+    let messageQueue = [] // 消息队列，用于存储未处理的消息
+    let expectedSequence = 0 // 期望的下一个消息序列号
+
+    function connect() {
+
+        const socket = new SockJS('/chat')
+        stompClient = Stomp.over(socket)
+
+        stompClient.connect({}, frame => {
+
+            updateStatus(true)
+
+        }, () => {
+
+            updateStatus(false)
+
+            setTimeout(connect, 3000)
+
+        })
+    }
+
+    function subscribeToConversation() {
+        // 取消之前的订阅
+        if (subscription) {
+            subscription.unsubscribe()
+        }
+        
+        // 重置消息队列和序列号，为新一轮对话做准备
+        messageQueue = []
+        expectedSequence = 0
+        
+        conversationId = generateUUID()
+        
+        subscription = stompClient.subscribe('/topic/messages/' + conversationId, msg => {
+            handleMessage(JSON.parse(msg.body))
+        })
+    }
+
+    function updateStatus(ok) {
+
+        const el = document.getElementById("connectionStatus")
+
+        if (ok) {
+
+            el.innerText = "● 已连接"
+            el.className = "connection-status connected"
+
+        } else {
+
+            el.innerText = "● 未连接"
+            el.className = "connection-status disconnected"
+
+        }
+
+    }
+
+    /* ================= handle ================= */
+
+    function handleMessage(m) {
+        // 将消息加入队列
+        messageQueue.push(m)
+        // 处理消息队列
+        processMessageQueue()
+    }
+
+    function processMessageQueue() {
+        // 按序列号排序队列
+        messageQueue.sort((a, b) => a.sequence - b.sequence)
+        
+        // 处理队列中的消息
+        while (messageQueue.length > 0 && messageQueue[0].sequence === expectedSequence) {
+            const m = messageQueue.shift()
+            expectedSequence++
+            
+            switch (m.type) {
+
+                case 'stream-start':
+
+                    streaming = true
+                    currentText = ''
+                    createStreamMessage(m)
+                    break
+
+                case 'stream-chunk':
+
+                    appendChunk(m.content)
+                    break
+
+                case 'stream-end':
+
+                    streaming = false
+                    currentStreamDiv = null
+                    renderMarkdown()
+                    break
+                
+                case 'error':
+                    // 处理错误消息
+                    createErrorMessage(m)
+                    break
+            }
+        }
+    }
+
+    /* ================= message ================= */
+
+    function createStreamMessage(m) {
+
+        const box = document.getElementById("chatMessages")
+
+        const msg = document.createElement("div")
+        msg.className = "message ai"
+
+        msg.innerHTML = `
+<div>
+<div class="message-content"></div>
+<div class="message-info">${m.sender} · ${m.time}</div>
+</div>
+`
+
+        box.appendChild(msg)
+
+        currentStreamDiv = msg.querySelector(".message-content")
+
+        scrollBottom()
+    }
+
+    function createErrorMessage(m) {
+        const box = document.getElementById("chatMessages")
+
+        const msg = document.createElement("div")
+        msg.className = "message ai"
+
+        msg.innerHTML = `
+<div>
+<div class="message-content" style="color: red;">${m.content}</div>
+<div class="message-info">${m.sender} · ${m.time}</div>
+</div>
+`
+
+        box.appendChild(msg)
+
+        scrollBottom()
+    }
+
+    function appendChunk(chunk) {
+
+        currentText += chunk
+
+        currentStreamDiv.innerText = currentText
+
+        scrollBottom()
+    }
+
+    function renderMarkdown() {
+
+        currentStreamDiv.innerHTML = marked.parse(currentText)
+
+        document.querySelectorAll('pre code').forEach(el => {
+            hljs.highlightElement(el)
+            addCopyButton(el)
+        })
+    }
+
+    /* ================= copy ================= */
+
+    function addCopyButton(code) {
+
+        const btn = document.createElement("button")
+
+        btn.innerText = "复制"
+        btn.className = "copy-btn"
+
+        btn.onclick = () => {
+            navigator.clipboard.writeText(code.innerText)
+            btn.innerText = "已复制"
+            setTimeout(() => btn.innerText = "复制", 2000)
+        }
+
+        code.parentElement.appendChild(btn)
+    }
+
+    /* ================= send ================= */
+
+    function sendMessage() {
+
+        const input = document.getElementById("messageInput")
+        const text = input.value.trim()
+
+        if (!text || streaming) return
+
+        // 每次发送新消息时，生成新的conversationId并订阅
+        subscribeToConversation()
+
+        addUserMessage(text)
+
+        stompClient.send("/app/send", {}, JSON.stringify({
+
+            sender: 'User',
+            content: text,
+            conversationId: conversationId,
+            type: 'user'
+
+        }))
+
+        input.value = ''
+    }
+
+    function addUserMessage(text) {
+
+        const box = document.getElementById("chatMessages")
+
+        const msg = document.createElement("div")
+        msg.className = "message user"
+
+        msg.innerHTML = `
+<div>
+<div class="message-content">${escapeHtml(text)}</div>
+<div class="message-info">我 · ${time()}</div>
+</div>
+`
+
+        box.appendChild(msg)
+
+        scrollBottom()
+    }
+
+    /* ================= util ================= */
+
+    function time() {
+        return new Date().toLocaleTimeString()
+    }
+
+    function scrollBottom() {
+
+        const box = document.getElementById("chatMessages")
+
+        box.scrollTop = box.scrollHeight
+    }
+
+    function generateUUID() {
+        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+            var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8)
+            return v.toString(16)
+        })
+    }
+
+    function escapeHtml(t) {
+        const d = document.createElement("div")
+        d.innerText = t
+        return d.innerHTML
+    }
+
+    /* ================= init ================= */
+
+    document.getElementById("messageInput").addEventListener("keypress", e => {
+        if (e.key === "Enter") sendMessage()
+    })
+
+    window.onload = connect
+
+</script>
+
+</body>
+</html>

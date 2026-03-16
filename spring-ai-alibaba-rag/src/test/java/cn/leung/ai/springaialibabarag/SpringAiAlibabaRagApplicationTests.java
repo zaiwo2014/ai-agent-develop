@@ -8,6 +8,9 @@ class SpringAiAlibabaRagApplicationTests {
 
     @Test
     void contextLoads() {
+
+
+
     }
 
 }
